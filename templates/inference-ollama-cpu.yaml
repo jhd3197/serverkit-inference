@@ -1,0 +1,74 @@
+id: inference-ollama-cpu
+name: Ollama (CPU)
+version: "1.0"
+description: >-
+  Ollama serving GGUF models on the CPU. No GPU required, and honest about the
+  consequence: expect a few tokens per second on a 7B model at 4-bit, and do
+  not attempt anything much larger.
+icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxyZWN0IHg9IjQiIHk9IjQiIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgcng9IjIiLz48cmVjdCB4PSI5IiB5PSI5IiB3aWR0aD0iNiIgaGVpZ2h0PSI2Ii8+PC9zdmc+
+website: https://ollama.com
+documentation: https://github.com/ollama/ollama/blob/main/docs/api.md
+categories:
+  - ai
+  - llm
+  - inference
+
+variables:
+  - name: HTTP_PORT
+    description: Port for the Ollama API (auto-assigned)
+    type: port
+    default: "11434"
+    hidden: true
+  - name: IMAGE_TAG
+    description: Ollama image tag. Pin for reproducible deployments.
+    type: string
+    default: "latest"
+  - name: KEEP_ALIVE
+    description: How long a model stays resident after its last request.
+    type: string
+    default: "5m"
+
+ports:
+  - port: "${HTTP_PORT}"
+    protocol: http
+    description: Ollama API (OpenAI-compatible at /v1)
+
+requirements:
+  memory: 8GB
+  storage: 20GB
+
+compose:
+  services:
+    ollama:
+      image: ollama/ollama:${IMAGE_TAG}
+      container_name: ${APP_NAME}
+      restart: unless-stopped
+      ports:
+        - "${HTTP_PORT}:11434"
+      environment:
+        OLLAMA_KEEP_ALIVE: "${KEEP_ALIVE}"
+        OLLAMA_HOST: "0.0.0.0:11434"
+      volumes:
+        - ollama-models:/root/.ollama
+      healthcheck:
+        test: ["CMD", "ollama", "list"]
+        interval: 10s
+        timeout: 30s
+        retries: 10
+        start_period: 20s
+
+  volumes:
+    ollama-models:
+
+post_install: |
+  Ollama is running on the CPU.
+
+  - API:                http://your-server:${HTTP_PORT}
+  - OpenAI-compatible:  http://your-server:${HTTP_PORT}/v1
+
+  Pull a small quantized model to start:
+
+    docker exec ${APP_NAME} ollama pull llama3.1:8b
+
+  If this host has an NVIDIA GPU, redeploy with the "Ollama (GPU)" template
+  instead - this one will not use it.

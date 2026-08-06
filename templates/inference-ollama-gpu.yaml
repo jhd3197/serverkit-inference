@@ -1,0 +1,103 @@
+id: inference-ollama-gpu
+name: Ollama (GPU)
+version: "1.0"
+description: >-
+  Ollama serving GGUF models with NVIDIA GPU passthrough. OpenAI-compatible API
+  on /v1 plus Ollama's own model-management API. Requires the NVIDIA Container
+  Toolkit on the host - without it the container still starts and runs on the
+  CPU, 15-20x slower, with no error.
+icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxyZWN0IHg9IjQiIHk9IjQiIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgcng9IjIiLz48cmVjdCB4PSI5IiB5PSI5IiB3aWR0aD0iNiIgaGVpZ2h0PSI2Ii8+PC9zdmc+
+website: https://ollama.com
+documentation: https://github.com/ollama/ollama/blob/main/docs/api.md
+categories:
+  - ai
+  - llm
+  - inference
+
+variables:
+  - name: HTTP_PORT
+    description: Port for the Ollama API (auto-assigned)
+    type: port
+    default: "11434"
+    hidden: true
+  - name: IMAGE_TAG
+    description: >-
+      Ollama image tag. Pin this to a specific release for reproducible
+      deployments; "latest" moves under you.
+    type: string
+    default: "latest"
+  - name: GPU_COUNT
+    description: >-
+      GPUs to reserve. "all" gives the container every GPU on the host; set a
+      number to share the box between models.
+    type: string
+    default: "all"
+  - name: KEEP_ALIVE
+    description: How long a model stays resident in VRAM after its last request.
+    type: string
+    default: "5m"
+  - name: MAX_LOADED_MODELS
+    description: How many models may be resident at once.
+    type: string
+    default: "1"
+
+ports:
+  - port: "${HTTP_PORT}"
+    protocol: http
+    description: Ollama API (OpenAI-compatible at /v1)
+
+requirements:
+  memory: 8GB
+  storage: 50GB
+
+compose:
+  services:
+    ollama:
+      image: ollama/ollama:${IMAGE_TAG}
+      container_name: ${APP_NAME}
+      restart: unless-stopped
+      ports:
+        - "${HTTP_PORT}:11434"
+      environment:
+        OLLAMA_KEEP_ALIVE: "${KEEP_ALIVE}"
+        OLLAMA_MAX_LOADED_MODELS: "${MAX_LOADED_MODELS}"
+        OLLAMA_HOST: "0.0.0.0:11434"
+      volumes:
+        - ollama-models:/root/.ollama
+      # GPU passthrough. This block is inert without the NVIDIA Container
+      # Toolkit on the host: Docker ignores the reservation, the container
+      # starts anyway, and everything runs on the CPU. The extension
+      # preflights for the toolkit before deploying this template precisely
+      # because the failure is otherwise silent.
+      deploy:
+        resources:
+          reservations:
+            devices:
+              - driver: nvidia
+                count: ${GPU_COUNT}
+                capabilities: [gpu]
+      healthcheck:
+        test: ["CMD", "ollama", "list"]
+        interval: 10s
+        timeout: 30s
+        retries: 10
+        start_period: 20s
+
+  volumes:
+    ollama-models:
+
+post_install: |
+  Ollama is running with GPU passthrough.
+
+  - API:                http://your-server:${HTTP_PORT}
+  - OpenAI-compatible:  http://your-server:${HTTP_PORT}/v1
+
+  Confirm the GPU is actually being used (this is the check worth doing --
+  a CPU fallback looks identical until you measure it):
+
+    docker exec ${APP_NAME} nvidia-smi
+
+  Pull a model through the Models page so the download streams into the
+  Deploy Console, or by hand:
+
+    docker exec ${APP_NAME} ollama pull llama3.1:8b

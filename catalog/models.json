@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "generated_note": "Hand-maintained. Every entry carries verified_on and sources; weights_bytes are published artifact sizes, not estimates. When a model's attention shape is not confidently known, the kv block is omitted rather than guessed - the advisor then flags the KV cache as unaccounted rather than inventing a number.",
+  "models": [
+    {
+      "id": "kimi-k3",
+      "name": "Kimi K3",
+      "family": "kimi",
+      "vendor": "Moonshot AI",
+      "architecture": "moe",
+      "params_total_b": 2800,
+      "params_active_b": 104,
+      "license": "Modified MIT",
+      "context_max": 1048576,
+      "context_default": 32768,
+      "modalities": ["text", "image", "video"],
+      "tier": "frontier",
+      "kv": null,
+      "kv_note": "Kimi Delta Attention (KDA) + Attention Residuals; attention shape not confidently known, so KV is left unaccounted rather than guessed.",
+      "quants": [
+        {
+          "id": "mxfp4",
+          "label": "MXFP4 (native)",
+          "weights_bytes": 1539000000000,
+          "needs_fp4_hardware": true,
+          "engines": ["vllm", "sglang"],
+          "min_gpus": 16,
+          "topologies": [
+            "B300 1x8",
+            "GB300 2x4",
+            "B200 2x8 (DP16 + EP16, 56 experts per GPU)",
+            "H200 2x8 (vLLM default recipe, TP16)",
+            "H100 4x8",
+            "MI350X/MI355X 1x8"
+          ]
+        }
+      ],
+      "verified_on": "2026-08-06",
+      "sources": [
+        "https://huggingface.co/moonshotai/Kimi-K3",
+        "https://docs.sglang.io/cookbook/autoregressive/Moonshotai/Kimi-K3"
+      ],
+      "notes": "Weights released 2026-07-27; ~1.4 TB download. Stable LatentMoE activating 16 of 896 experts. There is no single-GPU, single-node or VPS path - the published deployments are all 8-32 GPUs across one or two nodes."
+    },
+    {
+      "id": "kimi-k2-thinking",
+      "name": "Kimi K2 Thinking",
+      "family": "kimi",
+      "vendor": "Moonshot AI",
+      "architecture": "moe",
+      "params_total_b": 1000,
+      "params_active_b": 32,
+      "license": "Modified MIT",
+      "context_max": 262144,
+      "context_default": 32768,
+      "modalities": ["text"],
+      "tier": "frontier",
+      "kv": null,
+      "kv_note": "MLA-style attention; shape not confidently known, KV left unaccounted.",
+      "quants": [
+        {
+          "id": "int4",
+          "label": "INT4 (quantization-aware training)",
+          "weights_bytes": 644245094400,
+          "needs_fp4_hardware": false,
+          "engines": ["vllm", "sglang"],
+          "min_gpus": 8,
+          "topologies": ["H200 1x8 (~640 GB aggregate VRAM)"]
+        }
+      ],
+      "verified_on": "2026-08-06",
+      "sources": ["https://apxml.com/models/kimi-k2-thinking"],
+      "notes": "INT4 via QAT rather than post-training quantization: roughly 2x generation speed and half the memory of the FP8 variant. Day-0 vLLM support."
+    },
+    {
+      "id": "llama-3.1-8b",
+      "name": "Llama 3.1 8B Instruct",
+      "family": "llama",
+      "vendor": "Meta",
+      "architecture": "dense",
+      "params_total_b": 8,
+      "params_active_b": 8,
+      "license": "Llama 3.1 Community License",
+      "context_max": 131072,
+      "context_default": 8192,
+      "modalities": ["text"],
+      "tier": "small",
+      "kv": { "layers": 32, "kv_heads": 8, "head_dim": 128, "dtype_bytes": 2 },
+      "quants": [
+        {
+          "id": "q4_k_m",
+          "label": "Q4_K_M (GGUF)",
+          "weights_bytes": 5046586573,
+          "engines": ["ollama", "llamacpp"],
+          "min_gpus": 0,
+          "ollama_tag": "llama3.1:8b"
+        },
+        {
+          "id": "fp16",
+          "label": "FP16 (full precision)",
+          "weights_bytes": 17179869184,
+          "engines": ["vllm", "sglang"],
+          "min_gpus": 1
+        }
+      ],
+      "verified_on": "2026-08-06",
+      "sources": ["https://ollama.com/library/llama3.1"],
+      "notes": "Grouped-query attention with 8 KV heads keeps the KV cache small: about 128 KB per token at FP16."
+    },
+    {
+      "id": "llama-3.3-70b",
+      "name": "Llama 3.3 70B Instruct",
+      "family": "llama",
+      "vendor": "Meta",
+      "architecture": "dense",
+      "params_total_b": 70,
+      "params_active_b": 70,
+      "license": "Llama 3.3 Community License",
+      "context_max": 131072,
+      "context_default": 8192,
+      "modalities": ["text"],
+      "tier": "large",
+      "kv": { "layers": 80, "kv_heads": 8, "head_dim": 128, "dtype_bytes": 2 },
+      "quants": [
+        {
+          "id": "q4_k_m",
+          "label": "Q4_K_M (GGUF)",
+          "weights_bytes": 45812984218,
+          "engines": ["ollama", "llamacpp"],
+          "min_gpus": 1,
+          "ollama_tag": "llama3.3:70b"
+        },
+        {
+          "id": "fp16",
+          "label": "FP16 (full precision)",
+          "weights_bytes": 150323855360,
+          "engines": ["vllm", "sglang"],
+          "min_gpus": 2,
+          "topologies": ["A100/H100 1x2 (tensor-parallel)"]
+        }
+      ],
+      "verified_on": "2026-08-06",
+      "sources": ["https://ollama.com/library/llama3.3"],
+      "notes": "The practical ceiling for a single high-end GPU at 4-bit, and the point where CPU offload stops being usable."
+    },
+    {
+      "id": "mistral-7b",
+      "name": "Mistral 7B Instruct",
+      "family": "mistral",
+      "vendor": "Mistral AI",
+      "architecture": "dense",
+      "params_total_b": 7,
+      "params_active_b": 7,
+      "license": "Apache-2.0",
+      "context_max": 32768,
+      "context_default": 8192,
+      "modalities": ["text"],
+      "tier": "small",
+      "kv": { "layers": 32, "kv_heads": 8, "head_dim": 128, "dtype_bytes": 2 },
+      "quants": [
+        {
+          "id": "q4_k_m",
+          "label": "Q4_K_M (GGUF)",
+          "weights_bytes": 4372900352,
+          "engines": ["ollama", "llamacpp"],
+          "min_gpus": 0,
+          "ollama_tag": "mistral:7b"
+        }
+      ],
+      "verified_on": "2026-08-06",
+      "sources": ["https://ollama.com/library/mistral"],
+      "notes": "Fully permissive licence, and small enough to run on CPU on an ordinary VPS."
+    },
+    {
+      "id": "qwen2.5-7b",
+      "name": "Qwen2.5 7B Instruct",
+      "family": "qwen",
+      "vendor": "Alibaba",
+      "architecture": "dense",
+      "params_total_b": 7,
+      "params_active_b": 7,
+      "license": "Apache-2.0",
+      "context_max": 131072,
+      "context_default": 8192,
+      "modalities": ["text"],
+      "tier": "small",
+      "kv": null,
+      "kv_note": "Attention shape not confirmed against the config at catalog time; left unaccounted rather than guessed.",
+      "quants": [
+        {
+          "id": "q4_k_m",
+          "label": "Q4_K_M (GGUF)",
+          "weights_bytes": 4683073536,
+          "engines": ["ollama", "llamacpp"],
+          "min_gpus": 0,
+          "ollama_tag": "qwen2.5:7b"
+        }
+      ],
+      "verified_on": "2026-08-06",
+      "sources": ["https://ollama.com/library/qwen2.5"],
+      "notes": "Included partly to exercise the unknown-KV path: the advisor flags that the real requirement is higher than shown."
+    }
+  ]
+}

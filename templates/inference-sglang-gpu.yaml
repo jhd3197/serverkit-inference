@@ -1,0 +1,158 @@
+id: inference-sglang-gpu
+name: SGLang (GPU, multi-node capable)
+version: "1.0"
+description: >-
+  SGLang serving large Mixture-of-Experts models with tensor, expert and data
+  parallelism. This is the path for frontier open-weight models whose published
+  deployments span 8-32 GPUs across one or two nodes - the class of model that
+  does not fit on any single machine.
+icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxjaXJjbGUgY3g9IjYiIGN5PSI2IiByPSIyIi8+PGNpcmNsZSBjeD0iMTgiIGN5PSI2IiByPSIyIi8+PGNpcmNsZSBjeD0iNiIgY3k9IjE4IiByPSIyIi8+PGNpcmNsZSBjeD0iMTgiIGN5PSIxOCIgcj0iMiIvPjxwYXRoIGQ9Ik04IDZoOE02IDh2OE0xOCA4djhNOCAxOGg4Ii8+PC9zdmc+
+website: https://docs.sglang.io
+documentation: https://docs.sglang.io/backend/server_arguments.html
+categories:
+  - ai
+  - llm
+  - inference
+
+variables:
+  - name: HTTP_PORT
+    description: Port for the SGLang OpenAI-compatible server (auto-assigned)
+    type: port
+    default: "30000"
+    hidden: true
+  - name: IMAGE_TAG
+    description: SGLang image tag. Pin for reproducible deployments.
+    type: string
+    default: "latest"
+  - name: MODEL_ID
+    description: Hugging Face model id to serve, e.g. moonshotai/Kimi-K2-Thinking
+    type: string
+  - name: TP_SIZE
+    description: Tensor-parallel size - usually the total GPU count across all nodes.
+    type: string
+    default: "8"
+  - name: EP_SIZE
+    description: >-
+      Expert-parallel size for MoE models: the experts are spread across this
+      many GPUs. Leave at 1 for dense models.
+    type: string
+    default: "1"
+  - name: DP_SIZE
+    description: Data-parallel size for the attention path (MoE recipes often set this).
+    type: string
+    default: "1"
+  - name: MEM_FRACTION_STATIC
+    description: Fraction of VRAM reserved for weights and KV cache.
+    type: string
+    default: "0.85"
+  - name: NNODES
+    description: >-
+      Total nodes in this deployment. Values above 1 are a MULTI-NODE
+      deployment - every node runs this same stack, with NODE_RANK differing
+      and DIST_INIT_ADDR pointing at rank 0.
+    type: string
+    default: "1"
+  - name: NODE_RANK
+    description: This node's rank (0 on the first node).
+    type: string
+    default: "0"
+  - name: DIST_INIT_ADDR
+    description: "host:port of rank 0, for multi-node only. Leave blank for a single node."
+    type: string
+    default: ""
+  - name: API_KEY
+    description: Bearer token required by the server (auto-generated)
+    type: random
+    length: 48
+    hidden: true
+  - name: HF_TOKEN
+    description: Hugging Face token, for gated repositories.
+    type: string
+    default: ""
+
+ports:
+  - port: "${HTTP_PORT}"
+    protocol: http
+    description: SGLang OpenAI-compatible API
+
+requirements:
+  memory: 64GB
+  storage: 2000GB
+
+compose:
+  services:
+    sglang:
+      image: lmsysorg/sglang:${IMAGE_TAG}
+      container_name: ${APP_NAME}
+      restart: unless-stopped
+      ports:
+        - "${HTTP_PORT}:30000"
+      environment:
+        HF_TOKEN: "${HF_TOKEN}"
+        SGLANG_API_KEY: "${API_KEY}"
+      volumes:
+        - hf-cache:/root/.cache/huggingface
+      command:
+        - "python3"
+        - "-m"
+        - "sglang.launch_server"
+        - "--model-path"
+        - "${MODEL_ID}"
+        - "--tp-size"
+        - "${TP_SIZE}"
+        - "--ep-size"
+        - "${EP_SIZE}"
+        - "--dp-size"
+        - "${DP_SIZE}"
+        - "--mem-fraction-static"
+        - "${MEM_FRACTION_STATIC}"
+        - "--nnodes"
+        - "${NNODES}"
+        - "--node-rank"
+        - "${NODE_RANK}"
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "30000"
+      deploy:
+        resources:
+          reservations:
+            devices:
+              - driver: nvidia
+                count: all
+                capabilities: [gpu]
+      # Multi-node needs the NCCL peers to reach each other directly; the
+      # bridge network's NAT breaks collective init.
+      network_mode: host
+      shm_size: "32gb"
+      ipc: host
+      ulimits:
+        memlock: -1
+        stack: 67108864
+      healthcheck:
+        test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:30000/health || exit 1"]
+        interval: 30s
+        timeout: 10s
+        retries: 60
+        start_period: 1800s
+
+  volumes:
+    hf-cache:
+
+post_install: |
+  SGLang is starting.
+
+  - API:      http://your-server:${HTTP_PORT}/v1
+  - API key:  ${API_KEY}
+
+  If NNODES is greater than 1 this is a MULTI-NODE deployment and it is not
+  running yet. Every node must run this same stack with:
+
+    - the same MODEL_ID, TP_SIZE, EP_SIZE and NNODES
+    - NODE_RANK incrementing per node (0, 1, ...)
+    - DIST_INIT_ADDR set to rank 0's host:port on every node
+
+  Frontier MoE models are two-node deployments, not big servers. Weights in
+  the terabyte range take hours to fetch on first boot - the healthcheck start
+  period is set to 30 minutes for that reason, and the Deploy Console is the
+  place to watch actual progress.

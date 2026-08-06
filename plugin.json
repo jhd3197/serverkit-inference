@@ -1,0 +1,43 @@
+{
+  "name": "serverkit-inference",
+  "display_name": "Models",
+  "version": "0.1.0",
+  "description": "Run open-weight models on your own hardware. Scores every model in the catalog against this host's real CPU, RAM and VRAM before you deploy, picks the right engine (Ollama, llama.cpp, vLLM, SGLang) with GPU passthrough, streams the weight pull through the Deploy Console, and registers the result as an OpenAI-compatible endpoint the panel and other extensions can use.",
+  "author": "ServerKit",
+  "license": "MIT",
+  "category": "integration",
+  "homepage": "https://github.com/jhd3197/serverkit-inference",
+  "repository": "https://github.com/jhd3197/serverkit-inference",
+  "permissions": ["docker", "shell", "network", "db"],
+  "min_panel_version": "1.7.0",
+  "sdk_version": "^1.0.0",
+  "frontend_entry": "dist/index.mjs",
+  "entry_point": "inference:inference_bp",
+  "url_prefix": "/api/v1/inference",
+  "icon": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><path d=\"M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2\"/>",
+  "contributions": {
+    "nav": [
+      {
+        "id": "models",
+        "label": "Models",
+        "route": "/models",
+        "category": "system",
+        "icon": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><rect x=\"9\" y=\"9\" width=\"6\" height=\"6\"/><path d=\"M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2\"/>"
+      }
+    ],
+    "routes": [
+      { "path": "models", "component": "ModelsPage" }
+    ],
+    "page_titles": {
+      "/models": "Models"
+    },
+    "command_palette": [
+      {
+        "label": "Models",
+        "path": "/models",
+        "category": "Pages",
+        "keywords": "llm inference ollama vllm sglang gpu model serve"
+      }
+    ]
+  }
+}

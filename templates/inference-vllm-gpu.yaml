@@ -1,0 +1,134 @@
+id: inference-vllm-gpu
+name: vLLM (GPU)
+version: "1.0"
+description: >-
+  vLLM serving a Hugging Face model over an OpenAI-compatible API, with tensor
+  parallelism across the host's GPUs. Production-grade throughput; the model
+  stays resident on the GPUs, so there is no CPU-offload path - it either fits
+  or it does not.
+icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik0zIDEybDYtNiA2IDYtNiA2eiIvPjxwYXRoIGQ9Ik0xNSA5bDYgM2wtNiAzeiIvPjwvc3ZnPg==
+website: https://docs.vllm.ai
+documentation: https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html
+categories:
+  - ai
+  - llm
+  - inference
+
+variables:
+  - name: HTTP_PORT
+    description: Port for the vLLM OpenAI-compatible server (auto-assigned)
+    type: port
+    default: "8000"
+    hidden: true
+  - name: IMAGE_TAG
+    description: vLLM image tag. Pin for reproducible deployments.
+    type: string
+    default: "latest"
+  - name: MODEL_ID
+    description: Hugging Face model id to serve, e.g. meta-llama/Llama-3.1-8B-Instruct
+    type: string
+  - name: TENSOR_PARALLEL_SIZE
+    description: >-
+      Number of GPUs to shard the model across. Must divide the head count and
+      must not exceed the GPUs actually reserved below.
+    type: string
+    default: "1"
+  - name: MAX_MODEL_LEN
+    description: Maximum context length. Lower this first if the server OOMs on startup.
+    type: string
+    default: "8192"
+  - name: GPU_MEMORY_UTILIZATION
+    description: >-
+      Fraction of each GPU's VRAM vLLM may claim (0.0-1.0). The remainder
+      covers the CUDA context and activations.
+    type: string
+    default: "0.90"
+  - name: API_KEY
+    description: Bearer token required by the server (auto-generated)
+    type: random
+    length: 48
+    hidden: true
+  - name: HF_TOKEN
+    description: >-
+      Hugging Face token. Required only for gated repositories (Llama, for
+      instance); leave blank otherwise.
+    type: string
+    default: ""
+
+ports:
+  - port: "${HTTP_PORT}"
+    protocol: http
+    description: vLLM OpenAI-compatible API
+
+requirements:
+  memory: 16GB
+  storage: 200GB
+
+compose:
+  services:
+    vllm:
+      image: vllm/vllm-openai:${IMAGE_TAG}
+      container_name: ${APP_NAME}
+      restart: unless-stopped
+      ports:
+        - "${HTTP_PORT}:8000"
+      environment:
+        HUGGING_FACE_HUB_TOKEN: "${HF_TOKEN}"
+        VLLM_API_KEY: "${API_KEY}"
+      volumes:
+        # Weights are large and slow to fetch; cache them outside the
+        # container so a redeploy is not another multi-hour download.
+        - hf-cache:/root/.cache/huggingface
+      command:
+        - "--model"
+        - "${MODEL_ID}"
+        - "--tensor-parallel-size"
+        - "${TENSOR_PARALLEL_SIZE}"
+        - "--max-model-len"
+        - "${MAX_MODEL_LEN}"
+        - "--gpu-memory-utilization"
+        - "${GPU_MEMORY_UTILIZATION}"
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "8000"
+      # Needs the NVIDIA Container Toolkit; without it Docker ignores this
+      # block, the container starts, and vLLM fails to find a CUDA device.
+      deploy:
+        resources:
+          reservations:
+            devices:
+              - driver: nvidia
+                count: all
+                capabilities: [gpu]
+      # vLLM pulls and loads weights before serving; a large model can take
+      # many minutes, so the start period is generous rather than optimistic.
+      healthcheck:
+        test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health || exit 1"]
+        interval: 30s
+        timeout: 10s
+        retries: 20
+        start_period: 600s
+      shm_size: "8gb"
+      ipc: host
+
+  volumes:
+    hf-cache:
+
+post_install: |
+  vLLM is starting. The first boot downloads the weights, which for a large
+  model can take a long time - watch the Deploy Console rather than the
+  healthcheck.
+
+  - API:      http://your-server:${HTTP_PORT}/v1
+  - API key:  ${API_KEY}
+
+  Test it:
+
+    curl http://your-server:${HTTP_PORT}/v1/chat/completions \
+      -H "Authorization: Bearer ${API_KEY}" \
+      -H "Content-Type: application/json" \
+      -d '{"model":"${MODEL_ID}","messages":[{"role":"user","content":"Hello"}]}'
+
+  Note: vLLM serves the OpenAI API, not the Anthropic Messages API. Anything
+  that speaks Anthropic needs a translation shim in front of this endpoint.

@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  backend:
+    name: Backend + catalog
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        run: pip install pytest pyyaml
+
+      # The advisor is pure arithmetic over the catalog, so a bad constant is
+      # the most likely way to ship a confidently wrong verdict. Gate on it.
+      - name: Validate catalog
+        run: python scripts/validate_catalog.py
+
+      - name: Run tests
+        run: python -m pytest tests -q
